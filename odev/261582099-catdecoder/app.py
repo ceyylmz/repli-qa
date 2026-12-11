@@ -9,7 +9,7 @@ app = Flask(__name__)
 
 BASE_DIR = Path(__file__).resolve().parent
 
-with (BASE_DIR / "clips.json").open(
+with (BASE_DIR / "catalog.json").open(
     encoding="utf-8"
 ) as file:
     clips = json.load(file)
@@ -39,7 +39,9 @@ def ask():
 
     question = data.get("question", "")
 
-    result = route(question)
+    metrics = {}
+
+    result = route(question, metrics=metrics)
 
     selected_clip = CLIPS.get(
         result["clip_id"],
@@ -50,7 +52,14 @@ def ask():
         **result,
         "title": selected_clip["title"],
         "file": selected_clip["file"],
-        "transcript": selected_clip["transcript"]
+        "transcript": selected_clip["transcript"],
+        "source_url": selected_clip.get("source_url"),
+        "start_s": selected_clip["start_s"],
+        "end_s": selected_clip["end_s"],
+        "source_range_verified": selected_clip.get(
+            "source_range_verified", False
+        ),
+        "usage": metrics
     })
 
 
@@ -58,7 +67,14 @@ def ask():
 def health():
     return jsonify({
         "status": "ok",
-        "application": "CatDecoder"
+        "application": "CatDecoder",
+        "version": "2.0",
+        "educational_clips": len([
+            clip for clip in clips
+            if clip["clip_id"] not in (
+                "waiting", "fallback"
+            )
+        ])
     })
 
 

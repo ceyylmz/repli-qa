@@ -1748,3 +1748,34 @@ footer,
     }
 
 }
+
+
+/* CatDecoder V2 - Source Information */
+
+#sourceLink {
+    display: inline-block;
+    color: inherit;
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 4px;
+    overflow-wrap: anywhere;
+}
+
+#sourceLink[hidden],
+#sourceUnavailable[hidden] {
+    display: none;
+}
+
+#sourceRangeNote {
+    display: block;
+    margin-top: 10px;
+    font-size: 12px;
+    opacity: 0.75;
+}
+
+#decisionLayer,
+#clipRange,
+#tokenUsage {
+    font-size: 14px;
+    overflow-wrap: anywhere;
+}
