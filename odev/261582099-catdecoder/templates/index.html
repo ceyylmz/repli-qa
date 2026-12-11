@@ -13,6 +13,9 @@
     <link rel="stylesheet"
           href="{{ url_for('static', filename='style.css') }}">
 
+    <link rel="stylesheet"
+      href="{{ url_for('static', filename='fun.css') }}">
+
 </head>
 
 <body>
@@ -284,6 +287,46 @@
 
                     </div>
 
+
+<div class="metrics">
+
+    <div class="metric">
+        <span>Karar katmanı</span>
+        <strong id="decisionLayer">-</strong>
+    </div>
+
+    <div class="metric">
+        <span>Klip aralığı</span>
+        <strong id="clipRange">-</strong>
+    </div>
+
+    <div class="metric">
+        <span>Token tüketimi</span>
+        <strong id="tokenUsage">-</strong>
+    </div>
+
+</div>
+
+<div class="explanation">
+
+    <h3>🎬 Video kaynağı</h3>
+
+    <a id="sourceLink"
+       target="_blank"
+       rel="noopener noreferrer"
+       hidden>
+        Orijinal videoyu görüntüle ↗
+    </a>
+
+    <p id="sourceUnavailable" hidden>
+        Kaynak bağlantısı bulunmuyor.
+    </p>
+
+    <small id="sourceRangeNote"></small>
+
+</div>
+
+
                     <div id="fallbackNotice" hidden>
 
                         Uygun bir davranış eşleşmesi
@@ -403,6 +446,173 @@
 
         </section>
 
+<!-- CATDECODER V2 FUN ZONE -->
+
+<section class="fun-zone">
+
+    <div class="fun-zone-heading">
+        <span class="extra-label">CATDECODER V2</span>
+        <h2>🐾 Miyav Eğlence Merkezi</h2>
+        <p>Kediler hakkında bilmen gerekmeyen ama
+           kesinlikle öğrenmek isteyeceğin şeyler.</p>
+    </div>
+
+    <div class="fun-grid">
+
+        <!-- KEDININ GOZUNDEKI SEN -->
+
+        <article class="fun-card identity-card">
+
+            <div class="fun-icon">👑</div>
+
+            <span class="extra-label">
+                KRALIYET KIMLIK TESTI
+            </span>
+
+            <h2>Kedinin Gözündeki Sen</h2>
+
+            <p>Kedinin gözünde aslında kimsin?</p>
+
+            <div id="identityQuestions"></div>
+
+            <button type="button"
+                    class="fun-button"
+                    id="identityBtn">
+                Gerçek kimliğimi öğren
+            </button>
+
+            <div id="identityResult"
+                 class="fun-result"
+                 aria-live="polite"
+                 hidden>
+
+                <div id="identityEmoji"
+                     class="result-emoji"></div>
+
+                <h3 id="identityTitle"></h3>
+
+                <p id="identityDescription"></p>
+
+            </div>
+
+        </article>
+
+        <!-- GIZLI MIYAV -->
+
+        <article class="fun-card secret-card">
+
+            <div class="fun-icon">🔍🐾</div>
+
+            <span class="extra-label">
+                GIZLI BASARIMLAR
+            </span>
+
+            <h2>Gizli Miyav</h2>
+
+            <p>
+                Sayfanın farklı köşelerinde gizli
+                patiler beliriyor. Hepsini yakalayabilir misin?
+            </p>
+
+            <div class="paw-counter">
+
+                <strong id="secretCount">0 / 10</strong>
+
+                <span>Yakalanan gizli pati</span>
+
+            </div>
+
+            <div class="secret-progress">
+
+                <div id="secretProgressBar"></div>
+
+            </div>
+
+            <div id="pawCollection"
+                 class="paw-collection"></div>
+
+            <p id="secretAchievement"
+               aria-live="polite">
+                Henüz bir başarım kazanmadın.
+            </p>
+
+            <button type="button"
+                    id="secretReset"
+                    class="fun-button">
+                Koleksiyonu sıfırla
+            </button>
+
+        </article>
+
+        <!-- KEDI SABIKA KAYDI -->
+
+        <article class="fun-card crime-card">
+
+            <div class="fun-icon">🚨😼</div>
+
+            <span class="extra-label">
+                PATI EMNIYET MUDURLUGU
+            </span>
+
+            <h2>Kedi Sabıka Kaydı</h2>
+
+            <p>
+                Şüphelinin işlediği suçları
+                aşağıdan işaretle.
+            </p>
+
+            <div id="crimeList"></div>
+
+            <button type="button"
+                    id="crimeBtn"
+                    class="fun-button">
+                Sabıka kaydını oluştur
+            </button>
+
+            <div id="crimeResult"
+                 class="crime-document"
+                 aria-live="polite"
+                 hidden>
+
+                <span class="crime-stamp">
+                    PATI POLISI
+                </span>
+
+                <div class="criminal-photo">😼</div>
+
+                <h3 id="crimeRank"></h3>
+
+                <p id="crimeScore"></p>
+
+                <p id="crimeVerdict"></p>
+
+            </div>
+
+        </article>
+
+    </div>
+
+    <p class="fun-disclaimer">
+        Bu bölüm tamamen eğlence amaçlıdır.
+        Kediler hakkında bilimsel bir değerlendirme içermez.
+    </p>
+
+</section>
+
+<button type="button"
+        id="hiddenPaw"
+        aria-label="Gizli patiyi yakala"
+        hidden>
+    🐾
+</button>
+
+<div id="secretToast"
+     role="status"
+     aria-live="polite"
+     hidden>
+</div>
+
+
     </main>
 
 
@@ -429,6 +639,9 @@
             defer></script>
 
     <script src="{{ url_for('static', filename='effects.js') }}"
+        defer></script>
+
+    <script src="{{ url_for('static', filename='fun.js') }}"
         defer></script>
 
 </body>
