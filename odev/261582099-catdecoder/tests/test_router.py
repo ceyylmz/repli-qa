@@ -64,6 +64,7 @@ def test_json_schema():
         "confidence",
         "reason",
         "fallback",
+        "layer",
         "latency_ms"
     }
 
