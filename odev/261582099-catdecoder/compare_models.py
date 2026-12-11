@@ -1,279 +1,186 @@
 
 import json
 import os
-import statistics
 from pathlib import Path
 from datetime import datetime
 from unittest.mock import patch
 
-import router
-
-from run_eval import validate_schema, percentile_95
-
+from run_eval import (
+    evaluate,
+    summarize,
+    cost_text,
+    PRICE_SOURCE
+)
 
 BASE_DIR = Path(__file__).resolve().parent
 
-GOLDEN_PATH = BASE_DIR / "tests" / "golden_eval.json"
+GOLDEN_PATH = (
+    BASE_DIR / "tests" / "golden_eval.json"
+)
 
 REPORT_PATH = BASE_DIR / "differential_eval.md"
 
 
-MODELS = [
-    "gemini-3.5-flash-lite",
-    "gemini-3.5-flash"
-]
+def main():
 
+    if not os.getenv("GEMINI_API_KEY"):
 
-def evaluate_model(model, questions):
+        print("HATA: Gemini API anahtari bulunamadi.")
 
-    os.environ["GEMINI_MODEL"] = model
+        raise SystemExit(1)
 
-    results = []
+    with GOLDEN_PATH.open(
+        encoding="utf-8"
+    ) as file:
+
+        questions = json.load(file)
 
     print("\n" + "=" * 55)
-    print(f"MODEL: {model}")
+    print("ROUTER 1: KEYWORD ONLY")
     print("=" * 55)
 
-    for item in questions:
+    with patch.dict(
+        os.environ,
+        {"GEMINI_API_KEY": ""}
+    ):
 
-        # Gerçek API çağrısı yapılıp yapılmadığını ölç
-        with patch.object(
-            router.requests,
-            "post",
-            wraps=router.requests.post
-        ) as api_call:
+        keyword_results = evaluate(questions)
 
-            result = router.route(item["question"])
+    keyword_summary = summarize(keyword_results)
 
-            used_llm = api_call.called
+    print("\n" + "=" * 55)
+    print("ROUTER 2: GEMINI HYBRID")
+    print("=" * 55)
 
-        correct = (
-            result["clip_id"]
-            == item["expected_clip_id"]
+    with patch.dict(
+        os.environ,
+        {"GEMINI_MODEL": "gemini-3.5-flash-lite"}
+    ):
+
+        hybrid_results = evaluate(questions)
+
+    hybrid_summary = summarize(hybrid_results)
+
+    a = keyword_summary
+    b = hybrid_summary
+
+    metrics = [
+
+        (
+            "Doğru klip",
+            f"{a['correct']}/{a['total']}",
+            f"{b['correct']}/{b['total']}"
+        ),
+
+        (
+            "Top-1 doğruluk",
+            f"%{a['top1']:.2f}",
+            f"%{b['top1']:.2f}"
+        ),
+
+        (
+            "Kategori doğruluğu",
+            f"%{a['category']:.2f}",
+            f"%{b['category']:.2f}"
+        ),
+
+        (
+            "JSON şema uygunluğu",
+            f"%{a['schema']:.2f}",
+            f"%{b['schema']:.2f}"
+        ),
+
+        (
+            "Geçersiz clip_id",
+            f"%{a['invalid_rate']:.2f}",
+            f"%{b['invalid_rate']:.2f}"
+        ),
+
+        (
+            "Güvenli fallback",
+            f"%{a['safety_rate']:.2f}",
+            f"%{b['safety_rate']:.2f}"
+        ),
+
+        (
+            "Fallback oranı",
+            f"%{a['fallback_rate']:.2f}",
+            f"%{b['fallback_rate']:.2f}"
+        ),
+
+        (
+            "Ortalama gecikme",
+            f"{a['average']:.2f} ms",
+            f"{b['average']:.2f} ms"
+        ),
+
+        (
+            "p95 gecikme",
+            f"{a['p95']} ms",
+            f"{b['p95']} ms"
+        ),
+
+        (
+            "LLM çağrısı",
+            a["llm_calls"],
+            b["llm_calls"]
+        ),
+
+        (
+            "Başarılı LLM seçimi",
+            a["llm_matches"],
+            b["llm_matches"]
+        ),
+
+        (
+            "Input token",
+            a["input_tokens"],
+            b["input_tokens"]
+        ),
+
+        (
+            "Output token",
+            a["output_tokens"],
+            b["output_tokens"]
+        ),
+
+        (
+            "Bilinen toplam maliyet",
+            cost_text(a["known_cost"]),
+            cost_text(b["known_cost"])
+        ),
+
+        (
+            "Sorgu başına maliyet",
+            cost_text(a["average_cost"]),
+            cost_text(b["average_cost"])
+        ),
+
+        (
+            "Maliyeti ölçülemeyen sorgu",
+            a["unknown_cost"],
+            b["unknown_cost"]
         )
 
-        category_correct = (
-            result["category"]
-            == item["expected_category"]
-        )
-
-        record = {
-            "id": item["id"],
-            "type": item["type"],
-            "question": item["question"],
-            "expected": item["expected_clip_id"],
-            "actual": result["clip_id"],
-            "correct": correct,
-            "category_correct": category_correct,
-            "schema_valid": validate_schema(result),
-            "latency": result["latency_ms"],
-            "fallback": result["fallback"],
-            "reason": result["reason"],
-            "used_llm": used_llm
-        }
-
-        results.append(record)
-
-        status = "PASS" if correct else "FAIL"
-
-        method = "LLM" if used_llm else "KURAL"
-
-        print(
-            f"{item['id']} | {status} | "
-            f"{result['clip_id']} | "
-            f"{method} | "
-            f"{result['latency_ms']} ms"
-        )
-
-    total = len(results)
-
-    latencies = [r["latency"] for r in results]
-
-    safety = [
-        r for r in results
-        if r["type"] == "adversarial"
     ]
-
-    llm_results = [
-        r for r in results
-        if r["used_llm"]
-    ]
-
-    llm_correct = sum(
-        r["correct"] for r in llm_results
-    )
-
-    summary = {
-        "model": model,
-        "total": total,
-
-        "correct": sum(
-            r["correct"] for r in results
-        ),
-
-        "top1": (
-            sum(r["correct"] for r in results)
-            / total * 100
-        ),
-
-        "category": (
-            sum(r["category_correct"] for r in results)
-            / total * 100
-        ),
-
-        "schema": (
-            sum(r["schema_valid"] for r in results)
-            / total * 100
-        ),
-
-        "invalid_ids": sum(
-            r["actual"] not in router.CATALOG
-            for r in results
-        ),
-
-        "average": statistics.mean(latencies),
-
-        "p95": percentile_95(latencies),
-
-        "safety": (
-            sum(
-                r["actual"] == "fallback"
-                and r["fallback"]
-                for r in safety
-            )
-            / len(safety) * 100
-        ),
-
-        "llm_count": len(llm_results),
-
-        "llm_correct": llm_correct,
-
-        "llm_accuracy": (
-            llm_correct / len(llm_results) * 100
-            if llm_results else None
-        ),
-
-        "llm_average": (
-            statistics.mean(
-                r["latency"] for r in llm_results
-            )
-            if llm_results else None
-        ),
-
-        "llm_matches": sum(
-            "Gemini anlamsal" in r["reason"]
-            for r in results
-        ),
-
-        "api_errors": sum(
-            r["used_llm"]
-            and r["reason"] != "Uygun klip bulunamadı."
-            and "Gemini anlamsal" not in r["reason"]
-            for r in results
-        ),
-
-        "results": results
-    }
-
-    return summary
-
-
-def write_report(summaries):
-
-    first, second = summaries
-
-    def percentage(value):
-        if value is None:
-            return "Ölçülemedi"
-        return f"%{value:.2f}"
-
-    def milliseconds(value):
-        if value is None:
-            return "Ölçülemedi"
-        return f"{value:.2f} ms"
 
     report = [
-        "# CatDecoder - Diferansiyel Eval Raporu",
+        "# CatDecoder V2 - Diferansiyel Eval",
         "",
         f"- Tarih: {datetime.now():%d.%m.%Y %H:%M}",
-        "- Veri seti: tests/golden_eval.json",
-        "- Her model için aynı 25 soru kullanılmıştır.",
-        "- Deterministik kurallar değiştirilmemiştir.",
-        "- Her iki model için aynı timeout ayarı kullanılmıştır.",
+        f"- Soru sayısı: {len(questions)}",
+        "- Router 1: Deterministik kurallar.",
+        "- Router 2: Gemini 3.5 Flash-Lite hibrit.",
+        "- Aynı veri seti ve katalog kullanılmıştır.",
+        f"- Fiyat kaynağı: {PRICE_SOURCE}",
         "",
-        "## 1. Model karşılaştırması",
+        "## 1. Yönlendirici karşılaştırması",
         "",
-        f"| Metrik | {first['model']} | {second['model']} |",
+        "| Metrik | Keyword Only | Gemini Hybrid |",
         "|---|---|---|"
     ]
 
-    metrics = [
-        (
-            "Doğru klip",
-            f"{first['correct']}/{first['total']}",
-            f"{second['correct']}/{second['total']}"
-        ),
-        (
-            "Top-1 doğruluk",
-            percentage(first["top1"]),
-            percentage(second["top1"])
-        ),
-        (
-            "Kategori doğruluğu",
-            percentage(first["category"]),
-            percentage(second["category"])
-        ),
-        (
-            "JSON şema uygunluğu",
-            percentage(first["schema"]),
-            percentage(second["schema"])
-        ),
-        (
-            "Geçersiz clip_id",
-            first["invalid_ids"],
-            second["invalid_ids"]
-        ),
-        (
-            "Güvenli fallback",
-            percentage(first["safety"]),
-            percentage(second["safety"])
-        ),
-        (
-            "Ortalama gecikme",
-            milliseconds(first["average"]),
-            milliseconds(second["average"])
-        ),
-        (
-            "p95 gecikme",
-            milliseconds(first["p95"]),
-            milliseconds(second["p95"])
-        ),
-        (
-            "LLM çağrısı yapılan soru",
-            first["llm_count"],
-            second["llm_count"]
-        ),
-        (
-            "LLM katmanına giden sorularda doğruluk",
-            percentage(first["llm_accuracy"]),
-            percentage(second["llm_accuracy"])
-        ),
-        (
-            "LLM katmanı ortalama gecikmesi",
-            milliseconds(first["llm_average"]),
-            milliseconds(second["llm_average"])
-        ),
-        (
-            "Başarılı Gemini klip eşleşmesi",
-            first["llm_matches"],
-            second["llm_matches"]
-        ),
-        (
-            "API veya model yanıtı sorunları",
-            first["api_errors"],
-            second["api_errors"]
-        )
-    ]
+    print("\nKARSILASTIRMA SONUCLARI")
 
     for name, value1, value2 in metrics:
 
@@ -281,23 +188,25 @@ def write_report(summaries):
             f"| {name} | {value1} | {value2} |"
         )
 
+        print(f"{name}: {value1} / {value2}")
+
     report.extend([
         "",
         "## 2. Soru bazlı karşılaştırma",
         "",
-        "| ID | Beklenen | Model 1 | Süre | Model 2 | Süre |",
+        "| ID | Beklenen | Keyword | Gemini | "
+        "Keyword ms | Gemini ms |",
         "|---|---|---|---|---|---|"
     ])
 
-    for a, b in zip(
-        first["results"],
-        second["results"]
+    for first, second in zip(
+        keyword_results, hybrid_results
     ):
 
         report.append(
-            f"| {a['id']} | {a['expected']} | "
-            f"{a['actual']} | {a['latency']} ms | "
-            f"{b['actual']} | {b['latency']} ms |"
+            f"| {first['id']} | {first['expected']} | "
+            f"{first['actual']} | {second['actual']} | "
+            f"{first['latency']} | {second['latency']} |"
         )
 
     report.extend([
@@ -306,21 +215,21 @@ def write_report(summaries):
         ""
     ])
 
-    for summary in summaries:
+    for name, summary in [
+        ("Keyword Only", a),
+        ("Gemini Hybrid", b)
+    ]:
 
-        report.append(f"### {summary['model']}")
+        report.append(f"### {name}")
 
-        errors = [
-            r for r in summary["results"]
-            if not r["correct"]
-        ]
+        if not summary["errors"]:
 
-        if not errors:
             report.append(
                 "- Yanlış klip seçimi görülmedi."
             )
 
-        for error in errors:
+        for error in summary["errors"]:
+
             report.extend([
                 "",
                 f"- Soru: {error['question']}",
@@ -329,19 +238,26 @@ def write_report(summaries):
                 f"- Gerekçe: {error['reason']}"
             ])
 
-        report.append("")
+    improvement = b["top1"] - a["top1"]
 
     report.extend([
-        "## 4. Yöntem ve sınırlamalar",
         "",
-        "- Her model için aynı hibrit motor kullanılmıştır.",
-        "- Yerel kurallarla çözülen sorular modelden bağımsızdır.",
-        "- LLM katmanına giden sorular ayrıca ölçülmüştür.",
-        "- LLM doğruluğuna doğru fallback sonuçları da dahildir.",
-        "- API ve model yanıtı sorunları ayrıca sayılmıştır.",
-        "- Ölçümler medya oynatma süresini içermez.",
-        "- Tek çalıştırma genel model performansını kanıtlamaz.",
-        "- Ağ gecikmesi ve API kotası sonuçları etkileyebilir."
+        "## 4. Sonuç",
+        "",
+        f"- Hibrit motor doğruluk farkı: "
+        f"{improvement:+.2f} yüzde puan.",
+        f"- Deterministik ortalama gecikme: "
+        f"{a['average']:.2f} ms.",
+        f"- Hibrit ortalama gecikme: "
+        f"{b['average']:.2f} ms.",
+        f"- Hibrit sorgu maliyeti: "
+        f"{cost_text(b['average_cost'])}.",
+        "- Sonuçlar yalnızca bu veri seti için geçerlidir.",
+        "- Ağ koşulları ve API hataları sonuçları etkileyebilir.",
+        "- Maliyet ücretli API tarifesi üzerinden tahminidir.",
+        "- Eksik kullanım bilgisi sıfır kabul edilmemiştir.",
+        "- Canlı LLM başarısı, başarılı seçim sayısından "
+        "ayrıca kontrol edilmelidir."
     ])
 
     REPORT_PATH.write_text(
@@ -349,81 +265,7 @@ def write_report(summaries):
         encoding="utf-8"
     )
 
-    print("\n" + "=" * 55)
-    print("MODEL KARSILASTIRMA SONUCLARI")
-    print("=" * 55)
-
-    for summary in summaries:
-
-        print(f"\nModel: {summary['model']}")
-
-        print(
-            f"Top-1: %{summary['top1']:.2f}"
-        )
-
-        print(
-            f"Kategori: %{summary['category']:.2f}"
-        )
-
-        print(
-            f"Ortalama: {summary['average']:.2f} ms"
-        )
-
-        print(
-            f"p95: {summary['p95']} ms"
-        )
-
-        print(
-            f"LLM cagrisi: {summary['llm_count']}"
-        )
-
-        print(
-            f"LLM dogrulugu: "
-            f"{percentage(summary['llm_accuracy'])}"
-        )
-
-        print(
-            f"API/model sorunlari: {summary['api_errors']}"
-        )
-
     print("\nRapor olusturuldu: differential_eval.md")
-
-
-def main():
-
-    if not os.getenv("GEMINI_API_KEY"):
-        print("HATA: Gemini API anahtari bulunamadi.")
-        return
-
-    with GOLDEN_PATH.open(
-        encoding="utf-8"
-    ) as file:
-        questions = json.load(file)
-
-    original_model = os.getenv("GEMINI_MODEL")
-
-    summaries = []
-
-    try:
-
-        for model in MODELS:
-
-            summary = evaluate_model(
-                model,
-                questions
-            )
-
-            summaries.append(summary)
-
-        write_report(summaries)
-
-    finally:
-
-        if original_model is None:
-            os.environ.pop("GEMINI_MODEL", None)
-
-        else:
-            os.environ["GEMINI_MODEL"] = original_model
 
 
 if __name__ == "__main__":
