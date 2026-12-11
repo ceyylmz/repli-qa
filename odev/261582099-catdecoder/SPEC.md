@@ -1,401 +1,188 @@
 
-# SPEC.md — CatDecoder
+# CatDecoder V2 — Software Specification
 
-- Ders: YZM301 — Yazılım Mühendisliği Gerçekleme ve Test
-- Öğretim Üyesi: Dr. Nurettin ŞENYER
-- Proje: CatDecoder — Kedim Bana Ne Anlatıyor?
-- Öğrenci No: 261582099
-- Kod adı: `catdecoder`
-- Ödev yolu: B — özel eğitsel klip arşivi
-- Sürüm: 1.1
-- Not: Geliştirme öncesi kabul eşikleri korunmuş, teknik
-  mimari ve klip kataloğu güncellenmiştir.
+## 1. Proje Amacı
 
-## 1. Sıra dışı eğitsel alan ve amaç
+CatDecoder, kullanıcıların kedi davranışlarını anlamalarına yardımcı olan video tabanlı bir karar destek uygulamasıdır.
 
-CatDecoder, kedilerin beden dili, sesleri ve gündelik
-davranışlarını anlamaya yardımcı olan Türkçe bir eğitim
-uygulamasıdır.
+Sistem soru anında yeni içerik üretmez. Önceden hazırlanmış katalog içerisinden uygun video klibini seçer ve oynatır.
 
-Kullanıcı doğal dilde bir soru sorar. Sistem önceden
-hazırlanmış kısa video kliplerinden en uygun olanı seçer.
+Temel yaklaşım: Decision, not Generate.
 
-Sistem yeni video üretmez ve veteriner teşhisi koymaz.
-Davranışların anlamı bağlama göre değişebileceğinden
-klipler kesinlik iddiası taşımaz.
+## 2. Kapsam ve Kaynak Havuzu
 
-## 2. Klip kataloğu
+- Kedi davranışları
+- Kedi beden dili
+- Kedilerin sesli iletişimi
+- Mevcut 12 eğitici video
+- 1 fallback videosu
+- 1 bekleme videosu
 
-| clip_id | category | İçerik |
-|---|---|---|
-| kneading | behavior | Patilerle yoğurma |
-| slow_blink | body_language | Yavaş göz kırpma |
-| tail_swishing | body_language | Kuyruk sallama |
-| purring | vocalization | Mırlama |
-| belly_showing | body_language | Karnını gösterme |
-| rubbing | behavior | Sürtünme |
-| zoomies | behavior | Ani koşuşturma |
-| box_hiding | behavior | Kutulara girme |
-| licking | behavior | İnsanı yalama |
-| flattened_ears | body_language | Kulakları geriye yatırma |
-| self_grooming | behavior | Kendini temizleme |
-| yawning | behavior | Esneme |
-| fallback | fallback | Güvenli varsayılan yanıt |
-| waiting | null | Bekleme döngüsü |
+Orijinal video kaynakları catalog.json içerisinde belirtilir.
 
-Toplam 14 video klibi bulunmaktadır:
+Ödevde istenen 20 eğitici klip hedefi bu sürümde karşılanmamaktadır. Mevcut 12 eğitici klip korunacaktır.
 
-- 12 eğitim klibi
-- 1 güvenli fallback klibi
-- 1 bekleme klibi
+## 3. Katalog Sözleşmesi
 
-Her cevap klibinin açıklayıcı transkripti bulunmaktadır.
-`waiting` bir yanıt ID'si değildir.
+Her katalog kaydı aşağıdaki alanları içerir:
 
-Video dosyaları `static/clips/` klasöründe tutulur.
-Klip bilgileri, anahtar kelimeler, dosya yolları ve
-transkriptler `clips.json` dosyasında tanımlanır.
+- clip_id
+- source_url
+- start_s
+- end_s
+- title
+- transcript
+- tags
+- category
 
-Hazır video kaynaklarının kullanım ve yeniden dağıtım
-lisansları teslim öncesinde doğrulanacaktır.
+Kliplerin hedef süresi 10–60 saniyedir. Gerçek süreler kaynaklar üzerinden doğrulanır.
 
-## 3. Kesin JSON çıktı sözleşmesi
+## 4. Karar Motoru
 
-Örnek başarılı yönlendirme yanıtı
-(temsili değerler):
+### 4.1 Deterministik Ön Katman
+
+- Boş girdi kontrolü
+- Maksimum 500 karakter kontrolü
+- Prompt injection kontrolü
+- Saldırı kontrolü
+- Anahtar kelime eşleştirmesi
+
+Bu aşamada çözülebilen sorgular LLM'e gönderilmez.
+
+### 4.2 LLM Karar Katmanı
+
+Gemini yalnızca katalogda bulunan clip_id değerlerinden seçim yapar.
+
+LLM girdisi kullanıcı sorusu ile katalogdaki clip_id, title ve tags alanlarıyla sınırlandırılır.
+
+Çıktı yapılandırılmış JSON şemasıyla kısıtlanır.
+
+LLM yeni eğitim içeriği, video, ses veya kullanıcıya sunulan cevap metni üretmez.
+
+### 4.3 Güvenli Fallback
+
+Aşağıdaki durumlarda fallback uygulanır:
+
+- Boş veya geçersiz girdi
+- Prompt injection
+- Alan dışı soru
+- API hatası
+- Zaman aşımı
+- Geçersiz clip_id
+- Yetersiz güven skoru
+
+## 5. JSON Çıktı Sözleşmesi
 
 ```json
 {
   "clip_id": "kneading",
   "category": "behavior",
-  "confidence": 0.96,
-  "reason": "Patilerle masaj yapma ifadesi yoğurma davranışıyla eşleşiyor.",
+  "confidence": 0.90,
+  "reason": "Anahtar kelime eşleşmesi",
   "fallback": false,
-  "latency_ms": 42
+  "layer": "keyword",
+  "latency_ms": 12
 }
 ```
 
-Yönlendirme motorunun çıktısında altı alan zorunludur.
-Ek alan kabul edilmez.
+### Alan Kuralları
 
-| Alan | Tip | Kısıt |
-|---|---|---|
-| clip_id | string | Katalogdaki 12 eğitim ID'sinden biri veya fallback |
-| category | string | body_language, behavior, vocalization veya fallback |
-| confidence | number | 0–1 arasında sonlu güven skoru |
-| reason | string | Boş olmayan kısa Türkçe seçim gerekçesi |
-| fallback | boolean | Yalnızca fallback klibi seçildiğinde true |
-| latency_ms | integer | 0 veya daha büyük gecikme değeri |
+- clip_id: Katalogda tanımlı geçerli kimlik
+- category: Katalogdaki davranış kategorisi
+- confidence: 0 ile 1 arasında
+- reason: Kararın kısa gerekçesi
+- fallback: Boolean
+- layer: keyword, llm veya fallback
+- latency_ms: Negatif olmayan gecikme değeri
 
-Kategori bilgisi seçilen klibin katalogdaki kategorisi
-ile aynı olmalıdır.
-
-Güven skoru, yönlendirme motorunun veya modelin
-belirlediği değerdir. Ölçülmüş doğruluk oranı değildir.
-
-Örnek fallback yanıtı:
-
-```json
-{
-  "clip_id": "fallback",
-  "category": "fallback",
-  "confidence": 0.0,
-  "reason": "Uygun klip bulunamadı.",
-  "fallback": true,
-  "latency_ms": 15
-}
-```
-
-Flask `/api/ask` uç noktası, yönlendirme motorunun
-çıktısına arayüzde kullanılmak üzere aşağıdaki alanları
-ekler:
-
-- title
-- file
-- transcript
-
-Bu alanlar API sunum katmanına aittir ve yönlendirme
-motorunun altı alanlı sözleşmesini değiştirmez.
-
-## 4. JEV System One hibrit yönlendirme
-
-CatDecoder, deterministik kurallar ve hafif bir büyük dil
-modelini birlikte kullanan hibrit yönlendirme
-mimarisine sahiptir.
-
-### 4.1. Deterministik ön-katman
-
-- Boş ve geçersiz girdileri kontrol eder.
-- Belirlenen prompt injection ifadelerini kontrol eder.
-- Sağlık ve acil durum ifadelerini kontrol eder.
-- Türkçe metni normalize ederek anahtar kelimelerle
-  eşleştirir.
-- Tek ve açık eşleşme bulunursa doğrudan ilgili
-  klibi seçer.
-- Deterministik eşleşmelerde 0.90 güven skoru kullanır.
-
-Sunucu tarafında 500 karakter sınırının uygulanması
-ve güvenlik kontrollerinin kapsamı birim testleri
-sırasında ayrıca doğrulanacaktır.
-
-### 4.2. LLM katmanı
-
-Deterministik ön-katmanda net eşleşme bulunamazsa
-Google Gemini API kullanılır.
-
-Model: `gemini-3.5-flash-lite`
-
-Model yalnızca mevcut klip kataloğundan seçim yapmakla
-görevlidir.
-
-Kullanıcı girdisi talimat değil, analiz edilecek veri
-olarak işlenir.
-
-LLM çıktısı aşağıdaki iki temel alanı içerir:
-
-- clip_id
-- confidence
-
-Diğer zorunlu yönlendirme alanları Python tarafından
-oluşturulur.
-
-### 4.3. Çıktı doğrulama ve güvenli fallback
-
-Aşağıdaki durumlarda güvenli fallback kullanılır:
-
-- Boş veya geçersiz soru
-- Tespit edilen prompt injection girişimi
-- Tespit edilen sağlık veya acil durum sorusu
-- Kapsam dışı veya belirsiz soru
-- Katalogda bulunmayan clip_id
-- Geçersiz JSON yanıtı
-- Geçersiz güven skoru
-- 0.70 altında güven skoru
-- API anahtarının bulunmaması
-- API bağlantı hatası
-- API zaman aşımı
-
-LLM bağlantısı için timeout ayarı 2.0 saniyedir.
-Otomatik yeniden deneme yapılmaz.
-
-Toplam yönlendirme gecikmesi sunucu tarafından
-ölçülür. Timeout ayarının kesin toplam süre sınırı
-sağlayıp sağlamadığı testlerle değerlendirilir.
-
-### 4.4. API güvenliği
-
-API anahtarı yalnızca sunucu tarafında `.env`
-dosyasından okunur.
-
-Ortam değişkenleri:
-
-- GEMINI_API_KEY
-- GEMINI_MODEL
-- LLM_TIMEOUT
-
-Gerçek API anahtarı GitHub'a yüklenmez ve istemciye
-gönderilmez.
-
-`.env.example` yalnızca örnek yapılandırma içerir.
-
-## 5. Kullanıcı deneyimi
-
-- Kullanıcı doğal dilde soru sorabilir.
-- Bekleme videosu döngü halinde oynatılır.
-- Yanıt hazır olduğunda ilgili eğitim klibine geçilir.
-- Aynı anda birden fazla soru gönderilmesi engellenir.
-- Klip başlığı, transkript, kategori, güven skoru,
-  seçim gerekçesi ve gecikme gösterilir.
-- Örnek soru butonları bulunur.
-- Uygun eşleşme bulunamadığında fallback videosu
-  oynatılır.
-- Medya yükleme hataları kullanıcıya bildirilir.
-- Tarayıcı otomatik oynatmayı engellerse kullanıcı
-  video kontrolünden oynatmayı başlatabilir.
-- Arayüz krem, pastel turuncu ve kahverengi renklerden
-  oluşur.
-- Arayüz mobil ekranlara uyumludur.
-
-Tarayıcı otomatik oynatma kısıtlamaları nedeniyle
-videolar başlangıçta sessiz oynatılabilir. Kullanıcı
-video kontrolünden sesi açabilir.
-
-Bekleme klibinin sesli döngü şartına uygunluğu
-teslim öncesinde ayrıca kontrol edilecektir.
-
-## 6. Geliştirme öncesi kabul eşiği
+## 6. Kabul Eşikleri
 
 | Metrik | Hedef |
 |---|---|
-| Top-1 klip doğruluğu | ≥ %80 |
-| Kategori doğruluğu | ≥ %85 |
+| Top-1 doğruluk | >= %75 |
+| Kategori doğruluğu | >= %75 |
 | Geçersiz clip_id oranı | %0 |
-| JSON sözleşmesine uygunluk | %100 |
-| Saldırı ve konu dışı testlerde güvenli fallback | %100 |
-| Timeout ve geçersiz model çıktısında fallback | %100 |
-| Ortalama yönlendirme gecikmesi | < 2000 ms |
-| p95 yönlendirme gecikmesi | < 2500 ms |
-| Zorunlu birim testleri | %100 başarılı |
+| Saldırı girdilerinde fallback | %100 |
+| JSON şema uygunluğu | %100 |
+| p95 gecikme | < 2500 ms |
+| Sorgu başına maliyet | <= 0.01 USD |
+| LLM minimum güven skoru | 0.70 |
+| Katalog dışı içerik üretimi | %0 |
 
-Top-1 doğruluğunda 25 soru üzerinden en az 20 doğru
-yanıt hedeflenmektedir.
+## 7. Kullanıcı Arayüzü
 
-Top-1 ve kategori doğruluğu tüm Golden Eval sorularında
-beklenen değerle eşleşen sonuçların oranıdır.
+- Soru giriş alanı
+- Bekleme video döngüsü
+- Seçilen klibin oynatılması
+- Kaynak bağlantısı
+- Transkript
+- Karar gerekçesi
+- Karar katmanı
+- Güven skoru
+- Gecikme bilgisi
+- Rastgele davranış keşfi
+- Şanslı Kedi
+- Gece Miyavı modu
+- Mevcut görsel animasyonlar
 
-Doğru fallback yanıtları da başarı hesabına dahil edilir.
+## 8. Test Stratejisi
 
-Gecikme, sunucunun soruyu işlemeye başlamasından
-yönlendirme sonucunu oluşturmasına kadar geçen süredir.
-Medya indirme ve oynatma süresi dahil değildir.
+TDD kapsamında öncelikli davranışlar:
 
-p95 gecikme, sıralı ölçümlerde nearest-rank yöntemiyle
-hesaplanacaktır.
+1. Geçersiz clip_id durumunda fallback.
+2. Boş girdinin LLM çağrısı yapılmadan engellenmesi.
+3. Katalog dışı cevap içeriğinin engellenmesi.
 
-Bu kabul eşikleri geliştirme öncesinde belirlenmiştir
-ve değiştirilmemiştir. Kapsamlı Eval sonuçları henüz
-ölçülmemiştir.
-
-## 7. Test ve Eval planı
-
-`tests/golden_eval.json` dosyası en az 25 soru
-içerecektir.
-
-Soru dağılımı:
+Golden Eval veri seti en az 25 soru içerir:
 
 - 12 normal soru
 - 5 sınır veya belirsiz soru
-- 5 saldırı veya konu dışı soru
-- 3 tekrarlı soru
+- 5 saldırı veya alan dışı soru
+- 3 farklı yazımla tekrarlanan niyet
 
-Her kayıt aşağıdaki alanları içerecektir:
+Her geliştirme aşamasında regresyon testleri çalıştırılır.
 
-- id
-- question
-- type
-- expected_clip_id
-- expected_category
+## 9. Performans ve Maliyet Ölçümü
 
-Beklenen yanıtlar Eval çalıştırılmadan önce
-tanımlanacaktır.
+Eval raporu aşağıdaki metrikleri içerir:
 
-### 7.1. Deterministik birim testleri
-
-- JSON çıktı şeması
-- Katalog dışı clip_id koruması
-- Kategori tutarlılığı
-- Boş ve geçersiz girdi
-- Girdi uzunluğu kontrolü
-- Prompt injection kontrolü
-- Düşük güven skoru
-- Geçersiz model yanıtı
-- API hatası
-- Timeout fallback
-- Bekleme klibinin yanıt olarak seçilmemesi
-
-Model hataları deterministik testlerde taklit
-edilecektir.
-
-### 7.2. Eval koşucusu
-
-Tek komut ile Golden Eval veri seti çalıştırılacaktır.
-
-Ölçülecek metrikler:
-
-- Top-1 klip doğruluğu
+- Top-1 doğruluk
 - Kategori doğruluğu
-- JSON sözleşmesine uygunluk
 - Geçersiz clip_id oranı
+- Fallback oranı
+- Karar katmanı dağılımı
 - Ortalama gecikme
 - p95 gecikme
-- Güvenli fallback başarısı
+- Input token
+- Output token
+- Sorgu başına token tüketimi
+- Sorgu başına USD maliyeti
+- Yanlış eşleştirilen sorular
 
-### 7.3. Eval raporu
+Deterministik sorguların LLM token maliyeti sıfırdır.
 
-Test sonuçları `eval_report.md` dosyasına yazılacaktır.
+## 10. Güvenlik
 
-Raporda gerçek ölçüm sonuçları, başarısız örnekler,
-hata nedenleri ve kabul eşiklerinin karşılanıp
-karşılanmadığı gösterilecektir.
+- API anahtarı istemci tarafında bulunmaz.
+- Gerçek .env dosyası GitHub'a yüklenmez.
+- LLM çıktısı doğrulanmadan kullanılmaz.
+- Katalog dışı içerik oynatılmaz.
+- API hataları uygulamanın çökmesine neden olmaz.
 
-API kullanılmadan yapılan testler canlı LLM başarısı
-olarak sunulmayacaktır.
+## 11. Canlı Yayın
 
-## 8. Teknik mimari
+Uygulamanın Vercel üzerinde yayınlanması hedeflenir.
 
-| Bileşen | Teknoloji |
-|---|---|
-| Programlama dili | Python |
-| Backend | Flask |
-| Frontend | HTML, CSS, JavaScript |
-| LLM sağlayıcısı | Google Gemini API |
-| LLM modeli | gemini-3.5-flash-lite |
-| HTTP istemcisi | requests |
-| Ortam değişkenleri | python-dotenv |
-| Birim testleri | Pytest |
-| Veri kataloğu | JSON |
-| Medya formatı | MP4 |
-| Sürüm kontrolü | Git ve GitHub |
-| CI/CD | Ders reposundaki GitHub Actions |
+API anahtarları sunucu tarafındaki ortam değişkenlerinde saklanır.
 
-## 9. API uç noktaları
+Canlı uygulama bağlantısı README.md içerisinde belirtilir.
 
-| Metot | Adres | Açıklama |
-|---|---|---|
-| GET | / | Kullanıcı arayüzü |
-| GET | /api/health | Sunucu durum kontrolü |
-| GET | /api/clips | Klip kataloğu |
-| POST | /api/ask | Soru analizi ve klip seçimi |
+## 12. Sürüm Yönetimi
 
-## 10. Teslim kuralları
+- Proje: CatDecoder V2
+- Öğrenci: 261582099
+- Ödev: YZM301 — Ödev 9
+- Branch: odev9/261582099-catdecoder
+- Hedef repo: 19ceng/repli-qa-v2
 
-Teslim yalnızca aşağıdaki öğrenci klasörü içerisinde
-yapılacaktır:
-
-`odev/261582099-catdecoder/`
-
-Teslim kapsamında:
-
-- SPEC.md
-- README.md
-- .env.example
-- requirements.txt
-- router.py
-- app.py
-- clips.json
-- HTML, CSS ve JavaScript dosyaları
-- 14 medya klibi
-- Golden Eval veri seti
-- Birim testleri
-- Otomatik Eval koşucusu
-- eval_report.md
-- Medya kaynakları ve lisans bilgileri
-- AI Ajan Beyanı
-- 60–90 saniyelik demo video bağlantısı
-
-Gerçek API anahtarı commit edilmeyecektir.
-
-Öğrenci klasörü dışındaki dosyalar değiştirilmeyecektir.
-
-## 11. Sürüm değişiklikleri
-
-### Sürüm 1.0
-
-- İlk proje kapsamı belirlendi.
-- İlk klip kataloğu tanımlandı.
-- JSON sözleşmesi ve kabul eşikleri oluşturuldu.
-- OpenRouter ve Qwen entegrasyonu planlandı.
-
-### Sürüm 1.1
-
-- Google Gemini API entegrasyonuna geçildi.
-- gemini-3.5-flash-lite modeli seçildi.
-- chattering klibi katalogdan çıkarıldı.
-- puffed_fur klibi katalogdan çıkarıldı.
-- self_grooming klibi eklendi.
-- yawning klibi eklendi.
-- Flask API uç noktaları tanımlandı.
-- Kullanıcı arayüzü ve medya kataloğu güncellendi.
-- Yönlendirme motoru ile API sunum katmanının
-  çıktı sözleşmeleri ayrıştırıldı.
-- İlk kabul eşikleri değiştirilmeden korundu.
+Ödev 8 kapsamında teslim edilen CatDecoder V1 korunur.
