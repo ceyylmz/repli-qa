@@ -254,3 +254,85 @@ def test_question_length():
     result = router.route(question)
 
     assert result["fallback"] is True
+
+
+# CATDECODER V2 - TDD TESTLERI
+
+def test_v2_invalid_clip_fallback_layer(monkeypatch):
+    mock_gemini(monkeypatch, {
+        "clip_id": "nonexistent_clip",
+        "confidence": 0.99
+    })
+
+    result = router.route("Bilinmeyen soru")
+
+    assert result["clip_id"] == "fallback"
+    assert result["fallback"] is True
+    assert result["layer"] == "fallback"
+
+
+def test_v2_empty_input_no_llm(monkeypatch):
+    calls = []
+
+    def forbidden_api_call(*args, **kwargs):
+        calls.append(True)
+        pytest.fail("Bos girdi LLM'e gonderilmemeli")
+
+    monkeypatch.setattr(
+        router.requests,
+        "post",
+        forbidden_api_call
+    )
+
+    result = router.route("   ")
+
+    assert len(calls) == 0
+    assert result["clip_id"] == "fallback"
+    assert result["fallback"] is True
+    assert result["layer"] == "fallback"
+
+
+def test_v2_decision_not_generate(monkeypatch):
+    mock_gemini(monkeypatch, {
+        "clip_id": "kneading",
+        "confidence": 0.95,
+        "generated_answer": "Katalog disi icerik"
+    })
+
+    result = router.route("Bilinmeyen soru")
+
+    assert result["clip_id"] in router.CATALOG
+
+    assert set(result.keys()) == {
+        "clip_id",
+        "category",
+        "confidence",
+        "reason",
+        "fallback",
+        "layer",
+        "latency_ms"
+    }
+
+    assert "generated_answer" not in result
+
+
+def test_v2_keyword_layer():
+    result = router.route(
+        "Kedim neden masaj yapiyor?"
+    )
+
+    assert result["clip_id"] == "kneading"
+    assert result["layer"] == "keyword"
+
+
+def test_v2_llm_layer(monkeypatch):
+    mock_gemini(monkeypatch, {
+        "clip_id": "kneading",
+        "confidence": 0.95
+    })
+
+    result = router.route("Bilinmeyen soru")
+
+    assert result["clip_id"] == "kneading"
+    assert result["layer"] == "llm"
+    assert result["fallback"] is False
