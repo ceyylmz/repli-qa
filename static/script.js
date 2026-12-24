@@ -3,7 +3,7 @@
 // Bekleme ve fallback klipleri, sunucu uyurken de
 // oynayabilsin diye bu sayfayla birlikte yayınlanır.
 
-const API_BASE = "https://repli-qa-63qa.onrender.com";
+const API_BASE = "https://rcatdecoder-api-ceyylmz.onrender.com";
 
 function clipUrl(file) {
     return API_BASE + "/" + file.replace(/^\/+/, "");
@@ -151,7 +151,10 @@ function showResult(data) {
     // V2: Karar katmanı
 
     document.getElementById("decisionLayer").textContent =
-        layers[data.layer] || "-";
+        data.layer === "llm" &&
+        data.usage?.model === "gemini-decision-1"
+            ? "Gemini Decision 1"
+            : layers[data.layer] || "-";
 
     // V2: Klip zaman aralığı
 

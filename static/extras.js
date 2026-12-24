@@ -194,7 +194,7 @@
 
     async function loadBehaviorClips() {
 
-        const response = await fetch("https://repli-qa-63qa.onrender.com/api/clips");
+        const response = await fetch("https://rcatdecoder-api-ceyylmz.onrender.com/api/clips");
 
         if (!response.ok) {
             throw new Error("Klipler yüklenemedi.");
@@ -255,7 +255,7 @@
             discoveryVideo.pause();
 
             discoveryVideo.src =
-                "https://repli-qa-63qa.onrender.com/" +
+                "https://rcatdecoder-api-ceyylmz.onrender.com/" +
                 clip.file.replace(/^\/+/, "");
 
             discoveryVideo.load();
