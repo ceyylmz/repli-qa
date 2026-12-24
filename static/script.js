@@ -1,4 +1,18 @@
 
+// Arka uç ve seçilen klipler Render üzerindedir.
+// Bekleme ve fallback klipleri, sunucu uyurken de
+// oynayabilsin diye bu sayfayla birlikte yayınlanır.
+
+const API_BASE = "https://repli-qa-63qa.onrender.com";
+
+function clipUrl(file) {
+    return API_BASE + "/" + file.replace(/^\/+/, "");
+}
+
+// Sayfa açılınca uyuyan sunucuyu uyandır.
+
+fetch(API_BASE + "/api/health").catch(() => {});
+
 const form = document.getElementById("questionForm");
 const input = document.getElementById("questionInput");
 const button = document.getElementById("askButton");
@@ -231,7 +245,7 @@ async function askQuestion(question) {
     resultCard.hidden = true;
 
     playVideo(
-        "/static/clips/waiting.mp4",
+        "./static/clips/waiting.mp4",
         true
     );
 
@@ -239,11 +253,11 @@ async function askQuestion(question) {
 
     const timeout = setTimeout(() => {
         controller.abort();
-    }, 10000);
+    }, 45000);
 
     try {
 
-        const response = await fetch("https://repli-qa-63qa.onrender.com/api/ask", {
+        const response = await fetch(API_BASE + "/api/ask", {
 
             method: "POST",
 
@@ -275,7 +289,7 @@ async function askQuestion(question) {
         videoStatus.textContent = data.title;
 
         playVideo(
-            "/" + data.file.replace(/^\/+/, ""),
+            clipUrl(data.file),
             false,
             data.start_s,
             data.end_s
@@ -288,7 +302,7 @@ async function askQuestion(question) {
         try {
 
             const response = await fetch(
-                "https://repli-qa-63qa.onrender.com/api/clips"
+                API_BASE + "/api/clips"
             );
 
             const catalog = await response.json();
@@ -311,7 +325,7 @@ async function askQuestion(question) {
             });
 
             playVideo(
-                "/" + fallbackClip.file.replace(/^\/+/, ""),
+                "./static/clips/fallback.mp4",
                 false,
                 fallbackClip.start_s,
                 fallbackClip.end_s
@@ -322,7 +336,7 @@ async function askQuestion(question) {
             resultCard.hidden = true;
 
             playVideo(
-                "/static/clips/fallback.mp4",
+                "./static/clips/fallback.mp4",
                 false
             );
 

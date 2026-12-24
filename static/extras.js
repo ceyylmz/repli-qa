@@ -255,7 +255,8 @@
             discoveryVideo.pause();
 
             discoveryVideo.src =
-                "/" + clip.file.replace(/^\/+/, "");
+                "https://repli-qa-63qa.onrender.com/" +
+                clip.file.replace(/^\/+/, "");
 
             discoveryVideo.load();
 
